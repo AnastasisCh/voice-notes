@@ -1,0 +1,15 @@
+.gradle/
+.idea/
+.kotlin/
+.cxx/
+build/
+local.properties
+*.iml
+*.keystore
+*.jks
+*.p12
+*.p12.txt
+*.pem
+*.gguf
+*.bin
+merge-results.txt

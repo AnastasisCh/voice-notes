@@ -1,0 +1,1 @@
+-keep class gr.voicenotes.jni.** { *; }
