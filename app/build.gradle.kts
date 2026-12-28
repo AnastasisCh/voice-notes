@@ -5,6 +5,8 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
+fun quoted(value: String?) = "\"" + value.orEmpty().trim().replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+
 android {
     namespace = "gr.voicenotes"
     compileSdk = 35
@@ -17,6 +19,10 @@ android {
         versionName = "0.1.$versionCode"
         ndk { abiFilters += "arm64-v8a" }
         buildConfigField("boolean", "NEEDS_DOTPROD", "${"dotprod" in providers.gradleProperty("notesArmArch").get()}")
+        // The Worker that turns speech into text. Without both, the app uses only the model on the phone.
+        // The key ends up inside the APK, where anyone who has the file can read it.
+        buildConfigField("String", "TRANSCRIBER_URL", quoted(providers.gradleProperty("notesTranscriberUrl").orNull))
+        buildConfigField("String", "TRANSCRIBER_KEY", quoted(providers.environmentVariable("CLOUDFLARE_APP_KEY").orNull))
     }
     // The key is never in the repository. CI writes it to a temporary file from GitHub Secrets.
     // Every release needs the same key, or Android refuses to update the app over the old one.

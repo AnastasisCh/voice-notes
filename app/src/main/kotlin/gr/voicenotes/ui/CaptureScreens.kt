@@ -61,7 +61,7 @@ fun Cover(title: String, fill: Color = C.Ground, content: @Composable () -> Unit
 private const val BARS = 24
 
 @Composable
-fun RecordingScreen(vm: NotesViewModel, startedAt: Long) {
+fun RecordingScreen(vm: NotesViewModel, startedAt: Long, offline: Boolean) {
     BackHandler(onBack = vm::cancelRecording)
     var seconds by remember { mutableLongStateOf(0L) }
     val levels = remember { mutableStateListOf<Float>().apply { repeat(BARS) { add(0f) } } }
@@ -88,6 +88,14 @@ fun RecordingScreen(vm: NotesViewModel, startedAt: Long) {
                     },
                     Modifier.padding(top = 12.dp), color = C.NightSoft,
                 )
+                if (offline) Column(
+                    Modifier.padding(top = 20.dp).fillMaxWidth().background(Color.White, RoundedCornerShape(18.dp)).padding(16.dp)
+                        .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    T("Είσαι εκτός σύνδεσης", weight = FontWeight.SemiBold)
+                    T("Θα γράψει το μικρό μοντέλο του κινητού. Μπορεί να κάνει περισσότερα λάθη.", size = 15.sp, color = C.Soft)
+                }
             }
             Row(
                 Modifier.fillMaxWidth().height(140.dp).clearAndSetSemantics { },
@@ -131,6 +139,10 @@ fun ReviewScreen(vm: NotesViewModel, categories: List<Category>, onTimeSet: () -
             Title(if (draft.notice != null || draft.text.isEmpty()) "Νέα σημείωση" else "Αυτό κατάλαβα", size = 28.sp)
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 if (draft.notice != null) T(draft.notice, color = C.Danger)
+                if (draft.info != null) T(draft.info, size = 15.sp, color = C.Soft)
+                if (vm.unwritten != null && draft.text.isEmpty()) {
+                    Pill("Δοκίμασε ξανά", vm::retry, Modifier.fillMaxWidth(), fill = C.Tint, ink = C.BlueInk, height = 48.dp)
+                }
                 Field(
                     draft.text, { text -> vm.edit { it.copy(text = text) } }, "Κείμενο σημείωσης",
                     placeholder = "Τι θέλεις να θυμάσαι;", minLines = 4, maxLines = 10, size = 18.sp,

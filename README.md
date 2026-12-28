@@ -1,10 +1,11 @@
 # Voice notes
 
 An Android app for people who would rather say a note than type it. Press the microphone, speak Greek with English
-terms mixed in, check what it understood, save. Everything runs on the phone: no server, no account, no API key.
+terms mixed in, check what it understood, save. Notes, categories and reminders stay on the phone. A recording goes to a
+small Cloudflare Worker to be written, and to a model on the phone when there is no connection.
 
 - **Day, week and all notes**, split into things to do and plain notes
-- **Speech to text** with Whisper, on the phone
+- **Speech to text** with Whisper large-v3-turbo through the Worker, or a small Whisper on the phone when offline
 - **Time and kind** read from what was said: "στις έντεκα και μισή", "απόφαση"
 - **Category by meaning** with an embedding model, for categories that the person makes
 - **Merging** by dragging one note onto another. The notes keep their own words, and splitting restores them
@@ -14,14 +15,14 @@ terms mixed in, check what it understood, save. Everything runs on the phone: no
 
 1. Open **Releases** on the phone and download `voice-notes.apk` from the newest build.
 2. Allow the browser to install apps when Android asks.
-3. In the app, open **Όλα → Μοντέλα** and download a speech model and the category model, over Wi-Fi.
+3. In the app, open **Όλα → Μοντέλα** and download the category model, and a speech model for when there is no connection, over Wi-Fi.
 
 Later builds install over the old one and keep the notes.
 
 ## How it works
 
 ```
-microphone ── 16 kHz samples ──> whisper.cpp ──> text ──┬─> time and kind (rules)
+microphone ──> Worker, or whisper.cpp when offline ──> text ──┬─> time and kind (rules)
                                                         └─> llama.cpp + EmbeddingGemma ──> category
                                                                                               │
                                           Room database <── the person checks and saves <─────┘
@@ -30,6 +31,7 @@ microphone ── 16 kHz samples ──> whisper.cpp ──> text ──┬─> 
 | Module | What is in it |
 |---|---|
 | `app` | Kotlin and Jetpack Compose. `domain` is plain Kotlin with unit tests |
+| `notes-transcriber` | The Cloudflare Worker: takes the audio and a key, answers with the text |
 | `whisper` | whisper.cpp behind a small JNI layer |
 | `embedder` | llama.cpp behind a small JNI layer, for embeddings only |
 
@@ -47,6 +49,10 @@ two never meet.
 **Categories use embeddings, not keywords or an LLM.** People make their own categories, so there is nothing to train
 on. A category is its name, an optional description, and the last 50 notes that the person saved in it. Only confirmed
 notes count, so a wrong guess never feeds the next one. When two categories are too close, the app leaves the choice open.
+
+**The phone is the fallback, not the first choice.** Whisper small made too many mistakes in Greek speech with English
+terms. When the Worker is out of reach, slow or answers with an error, the model on the phone writes the note and the app
+says so. With no model on the phone either, the recording stays in memory for another try.
 
 **One recording is one note.** Splitting a recording by topic needs a model that understands it. A rule would cut
 thoughts in half.
@@ -72,6 +78,12 @@ Next step: the 4B model as an optional download, after a larger test. The script
 
 `./gradlew :app:assembleRelease` with JDK 17 and the Android SDK. CMake downloads whisper.cpp and llama.cpp at fixed
 versions. For a phone from before about 2019, add `-PnotesArmArch=armv8-a`.
+
+### Transcriber
+
+The address of the Worker is `notesTranscriberUrl` in `gradle.properties`. The key is the secret `CLOUDFLARE_APP_KEY` on
+GitHub, with the same value as `APP_KEY` on the Worker. It is inside every APK, so anyone with the file can read it: fine
+for personal use, not for handing the app out. For that, signing in with Google replaces it.
 
 ### Signing key
 

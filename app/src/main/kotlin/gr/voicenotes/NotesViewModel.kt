@@ -15,6 +15,7 @@ import gr.voicenotes.domain.Note
 import gr.voicenotes.domain.findKind
 import gr.voicenotes.domain.findTime
 import gr.voicenotes.domain.plain
+import gr.voicenotes.ml.CloudResult
 import gr.voicenotes.ml.Model
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -37,13 +38,16 @@ data class Draft(
     val whyTime: String? = null,
     val categoryStep: CategoryStep = CategoryStep.LOOKING,
     val scores: List<Pair<String, Int>> = emptyList(),
+    /** What went wrong. */
     val notice: String? = null,
+    /** Who wrote the text, when it was not the better model. */
+    val info: String? = null,
 )
 
 enum class CategoryStep { LOOKING, CHOSEN, UNSURE, NO_MODEL, BY_PERSON }
 
 sealed interface Overlay {
-    data class Recording(val startedAt: Long) : Overlay
+    data class Recording(val startedAt: Long, val offline: Boolean) : Overlay
     data object Transcribing : Overlay
     data object Review : Overlay
     data class Edit(val note: Note) : Overlay
@@ -76,6 +80,8 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
     var deleted by mutableStateOf<Note?>(null); private set
     var hintSeen by mutableStateOf(prefs.getBoolean("hintSeen", false)); private set
     var showScores by mutableStateOf(prefs.getBoolean("showScores", false)); private set
+    /** A recording that nothing could write yet. It stays until it is written, or until the person moves on. */
+    var unwritten by mutableStateOf<FloatArray?>(null); private set
     private var recordingLimit: Job? = null
     private var undoWindow: Job? = null
 
@@ -126,16 +132,23 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
 
     fun record() {
         picking = null
-        if (app.models.whisper() == null) {
+        unwritten = null
+        val local = app.models.whisper() != null
+        val offline = app.cloud.setUp && !app.cloud.online()
+        if (!local && !app.cloud.setUp) {
             overlay = Overlay.Models
+            return
+        }
+        if (!local && offline) {
+            review(emptyDraft("Είσαι εκτός σύνδεσης, και το μοντέλο φωνής του κινητού δεν έχει κατέβει. Γράψε τη σημείωση με το πληκτρολόγιο."))
             return
         }
         if (!app.recorder.start()) {
             review(emptyDraft("Το μικρόφωνο δεν είναι διαθέσιμο. Ίσως το χρησιμοποιεί άλλη εφαρμογή."))
             return
         }
-        overlay = Overlay.Recording(System.currentTimeMillis())
-        viewModelScope.launch { app.transcriber.warmUp() }
+        overlay = Overlay.Recording(System.currentTimeMillis(), offline)
+        if (offline || !app.cloud.setUp) viewModelScope.launch { app.transcriber.warmUp() }
         recordingLimit = viewModelScope.launch {
             delay(Recorder.MAX_SECONDS * 1000L)
             recordingLimit = null
@@ -149,17 +162,36 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         overlay = Overlay.Transcribing
         viewModelScope.launch {
             val samples = app.recorder.stop()
-            val text = if (samples.isEmpty()) "" else app.transcriber.transcribe(samples, hint())
-            app.transcriber.release()
-            if (overlay != Overlay.Transcribing) return@launch
-            val next = when {
-                text == null -> emptyDraft("Το μοντέλο φωνής δεν άνοιξε. Σβήσ' το από τα Μοντέλα και κατέβασέ το ξανά.")
-                text.isEmpty() -> emptyDraft("Δεν άκουσα κάτι. Γράψε τη σημείωση ή δοκίμασε ξανά.")
-                else -> read(text)
-            }
-            review(next)
-            if (!text.isNullOrEmpty()) suggestCategory(text)
+            transcribe(samples)
         }
+    }
+
+    fun retry() {
+        val samples = unwritten ?: return
+        overlay = Overlay.Transcribing
+        viewModelScope.launch { transcribe(samples) }
+    }
+
+    /** The better model over the internet first, and the one on the phone when that cannot be. */
+    private suspend fun transcribe(samples: FloatArray) {
+        val cloud = if (samples.isEmpty()) CloudResult.Written("") else app.cloud.transcribe(samples)
+        val text = if (cloud is CloudResult.Written) cloud.text else app.transcriber.transcribe(samples, hint())
+        app.transcriber.release()
+        if (overlay != Overlay.Transcribing) return
+        val problem = when (cloud) {
+            CloudResult.Offline -> "Είσαι εκτός σύνδεσης."
+            is CloudResult.Failed -> "Η μεταγραφή μέσω ίντερνετ δεν έγινε: ${cloud.reason}."
+            is CloudResult.Written, CloudResult.NotSetUp -> null
+        }
+        unwritten = samples.takeIf { text == null }
+        val next = when {
+            text == null && app.models.whisper() == null && problem != null -> emptyDraft("$problem Η ηχογράφηση δεν χάθηκε, δοκίμασε ξανά.")
+            text == null -> emptyDraft("Το μοντέλο φωνής δεν άνοιξε. Σβήσ' το από τα Μοντέλα και κατέβασέ το ξανά.")
+            text.isEmpty() -> emptyDraft("Δεν άκουσα κάτι. Γράψε τη σημείωση ή δοκίμασε ξανά.")
+            else -> read(text).copy(info = problem?.let { "$it Το έγραψε το μικρό μοντέλο του κινητού, γι' αυτό έλεγξέ το." })
+        }
+        review(next)
+        if (!text.isNullOrEmpty()) suggestCategory(text)
     }
 
     fun cancelRecording() {
@@ -172,6 +204,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun write() {
+        unwritten = null
         review(emptyDraft(null))
     }
 
@@ -216,6 +249,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
 
     fun discard() {
         draft = null
+        unwritten = null
         overlay = null
         keep(null)
     }
@@ -224,6 +258,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         val d = draft ?: return
         if (d.text.isBlank()) return
         draft = null
+        unwritten = null
         overlay = null
         viewModelScope.launch {
             repository.add(

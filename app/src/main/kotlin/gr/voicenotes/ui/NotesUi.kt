@@ -74,7 +74,7 @@ fun NotesUi(vm: NotesViewModel, onRecord: () -> Unit, onTimeSet: () -> Unit) {
 
         when (overlay) {
             null -> Unit
-            is Overlay.Recording -> RecordingScreen(vm, overlay.startedAt)
+            is Overlay.Recording -> RecordingScreen(vm, overlay.startedAt, overlay.offline)
             Overlay.Transcribing -> TranscribingScreen()
             Overlay.Review -> ReviewScreen(vm, categories, onTimeSet)
             is Overlay.Edit -> EditSheet(vm, overlay.note, categories, onTimeSet)

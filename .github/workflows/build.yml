@@ -47,8 +47,21 @@ jobs:
             echo "::error::The key does not open. Check that both secrets were pasted whole."
             exit 1
           fi
+      - name: Check the transcriber settings
+        env:
+          CLOUDFLARE_APP_KEY: ${{ secrets.CLOUDFLARE_APP_KEY }}
+        run: |
+          if [ -z "$CLOUDFLARE_APP_KEY" ]; then
+            echo "::error::Add CLOUDFLARE_APP_KEY in Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          if ! grep -q '^notesTranscriberUrl=https://' gradle.properties; then
+            echo "::error::Write the address of the Worker in gradle.properties, at notesTranscriberUrl."
+            exit 1
+          fi
       - name: Build the APK
         env:
+          CLOUDFLARE_APP_KEY: ${{ secrets.CLOUDFLARE_APP_KEY }}
           SIGNING_KEYSTORE_FILE: ${{ runner.temp }}/release.p12
           SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
         run: ./gradlew :app:assembleRelease --stacktrace -PnotesArmArch=${{ matrix.arch }} -PnotesBuild=${{ github.run_number }}

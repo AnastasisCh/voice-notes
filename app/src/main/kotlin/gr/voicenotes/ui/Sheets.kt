@@ -285,9 +285,9 @@ fun ModelsScreen(vm: NotesViewModel) {
         Column(Modifier.fillMaxSize().padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Title("Μοντέλα", size = 28.sp)
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                T("Κατεβαίνουν μία φορά, με Wi-Fi. Μετά όλα γίνονται μέσα στο κινητό, και χωρίς ίντερνετ.", color = C.Soft)
-                ModelCard(vm, Model.WHISPER_SMALL, states, "Φωνή, καλύτερη ακρίβεια", "Κάνει κείμενο αυτό που λες. Χρειάζεται ένα από τα δύο μοντέλα φωνής.")
-                ModelCard(vm, Model.WHISPER_BASE, states, "Φωνή, πιο γρήγορη", "Για πιο αργό κινητό. Κάνει περισσότερα λάθη στα ελληνικά. Αν υπάρχουν και τα δύο, χρησιμοποιείται το πρώτο.")
+                T("Κατεβαίνουν μία φορά, με Wi-Fi, και δουλεύουν χωρίς ίντερνετ. Όταν έχεις ίντερνετ, τη φωνή τη γράφει ένα μεγαλύτερο μοντέλο στο Cloudflare.", color = C.Soft)
+                ModelCard(vm, Model.WHISPER_SMALL, states, "Φωνή χωρίς ίντερνετ, καλύτερη ακρίβεια", "Γράφει αυτό που λες όταν είσαι εκτός σύνδεσης. Φτάνει ένα από τα δύο μοντέλα φωνής.")
+                ModelCard(vm, Model.WHISPER_BASE, states, "Φωνή χωρίς ίντερνετ, πιο γρήγορη", "Για πιο αργό κινητό. Κάνει περισσότερα λάθη στα ελληνικά. Αν υπάρχουν και τα δύο, χρησιμοποιείται το πρώτο.")
                 ModelCard(vm, Model.EMBEDDINGS, states, "Κατηγορίες", "Διαλέγει κατηγορία από το νόημα. Χωρίς αυτό τη διαλέγεις εσύ.")
                 Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f).padding(end = 12.dp)) {
